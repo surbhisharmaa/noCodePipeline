@@ -1,13 +1,13 @@
 // src/nodes/LLMNode.js
-// Full LLM node matching VectorShift design:
+// Full LLM node:
 //  - System prompt textarea (with {{ dropdown)
 //  - Prompt textarea (with {{ dropdown)
 //  - Model selector
-//  - "Use Personal API Key" toggle
+//  - "Use Personal API Key" accessible toggle
 //  Handles: system (left-top), prompt (left-bottom), response (right)
 // -----------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { Handle, Position } from 'reactflow';
 import { useStore } from '../store';
 import { VarTextarea } from './VarTextarea';
@@ -27,31 +27,76 @@ export const LLMNode = ({ id, data }) => {
   const updateNodeField = useStore((s) => s.updateNodeField);
   const removeNode      = useStore((s) => s.removeNode);
 
-  const [system,   setSystem]   = useState(data?.system   ?? '');
-  const [prompt,   setPrompt]   = useState(data?.prompt   ?? '');
-  const [model,    setModel]    = useState(data?.model    ?? 'GPT-4 Turbo');
-  const [useApiKey,setUseApiKey]= useState(data?.useApiKey ?? false);
-  const [apiKey,   setApiKey]   = useState(data?.apiKey   ?? '');
+  const [system,    setSystem]    = useState(data?.system    ?? '');
+  const [prompt,    setPrompt]    = useState(data?.prompt    ?? '');
+  const [model,     setModel]     = useState(data?.model     ?? 'GPT-4 Turbo');
+  const [useApiKey, setUseApiKey] = useState(data?.useApiKey ?? false);
+  const [apiKey,    setApiKey]    = useState(data?.apiKey    ?? '');
 
-  const sync = (field, val, setter) => {
-    setter(val);
-    updateNodeField(id, field, val);
-  };
+  /** Write a field value to both local state and the Zustand store. */
+  const sync = useCallback(
+    (field, val, setter) => {
+      setter(val);
+      updateNodeField(id, field, val);
+    },
+    [id, updateNodeField]
+  );
+
+  const handleSystemChange   = useCallback((v) => sync('system',   v, setSystem),   [sync]);
+  const handlePromptChange   = useCallback((v) => sync('prompt',   v, setPrompt),   [sync]);
+  const handleModelChange    = useCallback((e) => sync('model',    e.target.value, setModel), [sync]);
+  const handleApiKeyChange   = useCallback((e) => sync('apiKey',   e.target.value, setApiKey), [sync]);
+
+  const handleToggleApiKey = useCallback(() => {
+    const next = !useApiKey;
+    setUseApiKey(next);
+    updateNodeField(id, 'useApiKey', next);
+  }, [useApiKey, id, updateNodeField]);
+
+  const handleDoubleClick = useCallback(
+    (e) => { e.stopPropagation(); removeNode(id); },
+    [id, removeNode]
+  );
+
+  const handleCloseClick = useCallback(
+    (e) => { e.stopPropagation(); removeNode(id); },
+    [id, removeNode]
+  );
+
+  const handleCloseKeyDown = useCallback(
+    (e) => { if (e.key === 'Enter' || e.key === ' ') handleCloseClick(e); },
+    [handleCloseClick]
+  );
 
   return (
     <div className="base-node llm-node-root" data-type="llm">
       {/* ── Handles ── */}
-      {/* system → left top */}
-      <Handle type="target" position={Position.Left} id={`${id}-system`} style={{ top: '28%' }} title="system" />
-      {/* prompt → left bottom */}
-      <Handle type="target" position={Position.Left} id={`${id}-prompt`} style={{ top: '62%' }} title="prompt" />
-      {/* response → right */}
-      <Handle type="source" position={Position.Right} id={`${id}-response`} style={{ top: '50%' }} title="response" />
+      <Handle
+        type="target"
+        position={Position.Left}
+        id={`${id}-system`}
+        style={{ top: '28%' }}
+        title="system"
+      />
+      <Handle
+        type="target"
+        position={Position.Left}
+        id={`${id}-prompt`}
+        style={{ top: '62%' }}
+        title="prompt"
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        id={`${id}-response`}
+        style={{ top: '50%' }}
+        title="response"
+      />
 
-      {/* ── Header ── */}
+      {/* ── Header — double-click to remove ── */}
       <div
         className="base-node-header node-header-closeable"
-        onDoubleClick={(e) => { e.stopPropagation(); removeNode(id); }}
+        onDoubleClick={handleDoubleClick}
         title="Double-click to remove from canvas"
       >
         <div className="base-node-icon">🤖</div>
@@ -59,93 +104,98 @@ export const LLMNode = ({ id, data }) => {
         <span className="base-node-type-badge">llm</span>
         <span
           className="node-close-hint"
-          onClick={(e) => { e.stopPropagation(); removeNode(id); }}
+          onClick={handleCloseClick}
+          onKeyDown={handleCloseKeyDown}
+          role="button"
+          tabIndex={0}
+          aria-label="Remove node"
           title="Remove node"
-        >×</span>
+        >
+          ×
+        </span>
       </div>
 
       {/* ── Body ── */}
       <div className="base-node-body llm-node-body">
 
-        {/* System */}
+        {/* System prompt */}
         <div className="node-field">
           <div className="llm-field-header">
             <span className="node-field-label">System</span>
-            <span className="llm-handle-dot system-dot" title="system handle (left)" />
+            <span className="llm-handle-dot system-dot" aria-hidden="true" />
           </div>
           <VarTextarea
             value={system}
-            onChange={(v) => sync('system', v, setSystem)}
+            onChange={handleSystemChange}
             placeholder="Enter system prompt…"
             excludeId={id}
             minHeight={56}
           />
         </div>
 
-        {/* Prompt */}
+        {/* User prompt */}
         <div className="node-field">
           <div className="llm-field-header">
             <span className="node-field-label">Prompt</span>
-            <span className="llm-handle-dot prompt-dot" title="prompt handle (left)" />
+            <span className="llm-handle-dot prompt-dot" aria-hidden="true" />
           </div>
           <VarTextarea
             value={prompt}
-            onChange={(v) => sync('prompt', v, setPrompt)}
+            onChange={handlePromptChange}
             placeholder="Enter your prompt… type {{ to reference a node"
             excludeId={id}
             minHeight={72}
           />
         </div>
 
-        {/* Model */}
+        {/* Model selector */}
         <div className="node-field">
-          <span className="node-field-label">Model</span>
+          <label className="node-field-label" htmlFor={`${id}-model`}>
+            Model
+          </label>
           <select
+            id={`${id}-model`}
             className="node-select"
             value={model}
-            onChange={(e) => sync('model', e.target.value, setModel)}
+            onChange={handleModelChange}
           >
-            {MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
+            {MODELS.map((m) => (
+              <option key={m} value={m}>{m}</option>
+            ))}
           </select>
         </div>
 
-        {/* Use Personal API Key toggle */}
+        {/* ── "Use Personal API Key" toggle ── */}
+        {/* Using a real <button> avoids the htmlFor-on-div a11y bug */}
         <div className="llm-api-row">
-          <label className="llm-toggle-label" htmlFor={`${id}-apikey-toggle`}>
-            <div
-              id={`${id}-apikey-toggle`}
-              className={`llm-toggle ${useApiKey ? 'llm-toggle-on' : ''}`}
-              role="switch"
-              aria-checked={useApiKey}
-              tabIndex={0}
-              onClick={() => {
-                const next = !useApiKey;
-                setUseApiKey(next);
-                updateNodeField(id, 'useApiKey', next);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === ' ' || e.key === 'Enter') {
-                  const next = !useApiKey;
-                  setUseApiKey(next);
-                  updateNodeField(id, 'useApiKey', next);
-                }
-              }}
-            >
-              <span className="llm-toggle-thumb" />
-            </div>
-            <span className="llm-toggle-text">Use Personal API Key</span>
-          </label>
+          <button
+            id={`${id}-apikey-toggle`}
+            type="button"
+            className={`llm-toggle ${useApiKey ? 'llm-toggle-on' : ''}`}
+            role="switch"
+            aria-checked={useApiKey}
+            onClick={handleToggleApiKey}
+            aria-label="Use Personal API Key"
+          >
+            <span className="llm-toggle-thumb" />
+          </button>
+          <span className="llm-toggle-text">Use Personal API Key</span>
         </div>
 
-        {/* API Key input (shown when toggled on) */}
+        {/* API key input — shown only when toggle is on */}
         {useApiKey && (
-          <div className="node-field" style={{ marginTop: 0 }}>
+          <div className="node-field">
+            <label className="node-field-label" htmlFor={`${id}-apikey-input`}>
+              API Key
+            </label>
             <input
+              id={`${id}-apikey-input`}
               className="node-input"
               type="password"
               placeholder="sk-…"
               value={apiKey}
-              onChange={(e) => sync('apiKey', e.target.value, setApiKey)}
+              onChange={handleApiKeyChange}
+              autoComplete="new-password"
             />
           </div>
         )}

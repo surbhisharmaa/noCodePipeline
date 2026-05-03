@@ -63,7 +63,7 @@ export const SubmitButton = () => {
                     className={`submit-btn${loading ? ' loading' : ''}`}
                     onClick={handleSubmit}
                     disabled={loading}
-                    aria-label="Analyse pipeline"
+                    aria-label="Submit pipeline"
                 >
                     {loading ? (
                         <>
@@ -73,7 +73,7 @@ export const SubmitButton = () => {
                     ) : (
                         <>
                             <span className="submit-btn-icon">▶</span>
-                            Run Pipeline
+                            Submit
                         </>
                     )}
                 </button>
